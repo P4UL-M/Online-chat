@@ -2,7 +2,7 @@
 
 Packages only the PHP/Ratchet service `php bin/chat-server.php`, port 8090. The Apache/PHP frontend is not included. Application files remain identical to production source b21b5e87751add22296447cea2016627ae188b9e; packaging introduces no application behavior change.
 
-The hosted GitHub worker builds linux/amd64 with pinned PHP 8.5.4 and Composer images, installs the existing lockfile, lints both PHP files and checks a real WebSocket handshake. No chat message is sent: the test does not access MySQL. Publication uses the already tested image, tagged by full source SHA, and records the registry digest. No latest tag is moved. Run the workflow manually with publish=true after reviewing its source revision. Verify the GHCR package remains private before distributing access.
+The hosted GitHub worker builds linux/amd64 with pinned PHP 8.5.4 and Composer images, installs the existing lockfile, lints both PHP files and checks a real WebSocket handshake. No chat message is sent: the test does not access MySQL. Publication uses the already tested image, tagged by full source SHA, and records the registry digest. No latest tag is moved. Run the workflow manually with publish=true after reviewing its source revision. The publish job refuses an existing non-private package, verifies private visibility after publication, pulls the digest back and checks its image ID, architecture and revision against the tested image. The digest artifact includes JSON provenance.
 
 Runtime inputs, excluded from the build context:
 
