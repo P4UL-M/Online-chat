@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       publish:
-        description: Publish tested image to private GHCR package
+        description: Publish tested image to GHCR with verified source visibility
         type: boolean
         default: false
 permissions:
@@ -20,6 +20,8 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
+      - name: Test source and package visibility policy
+        run: python3 -m unittest discover -s ci -p 'test_*.py' -v
       - name: Build exact checked-out source
         run: |
           docker build --platform linux/amd64 \
@@ -68,7 +70,7 @@ jobs:
           docker push "$image"
           digest="$(docker image inspect --format '{{index .RepoDigests 0}}' "$image")"
           [[ "$digest" == ghcr.io/p4ul-m/watson-poool-chat-socket@sha256:* ]]
-          python3 ci/package-visibility.py
+          python3 ci/package-visibility.py --output package-policy.json
           docker pull "$digest"
           python3 ci/image-metadata.py verify "$digest" image-publication.json image-tested.json
           printf '%s\n' "$digest" | tee image-digest.txt
@@ -79,4 +81,5 @@ jobs:
           path: |
             image-digest.txt
             image-publication.json
+            package-policy.json
           retention-days: 30

@@ -26,7 +26,10 @@ if mode == 'verify':
         raise SystemExit('Registry image differs from the tested image')
     if '@sha256:' not in reference:
         raise SystemExit('Registry verification requires an immutable digest')
-    result.update(registry_reference=reference, package_visibility='private',
+    visibility = json.loads(Path('package-policy.json').read_text())
+    result.update(registry_reference=reference, package_visibility=visibility['package_visibility'],
+                  source_repository_private=visibility['source_repository_private'],
+                  anonymous_registry_http=visibility['anonymous_registry_http'],
                   tested_image_id=expected['image_id'], pulled_image_id=image['Id'])
 elif mode != 'capture':
     raise SystemExit('Unknown metadata mode')
