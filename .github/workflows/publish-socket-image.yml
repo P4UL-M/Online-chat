@@ -1,0 +1,82 @@
+name: Build and publish socket image
+on:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish tested image to private GHCR package
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: socket-image-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Build exact checked-out source
+        run: |
+          docker build --platform linux/amd64 \
+            --label org.opencontainers.image.source=https://github.com/P4UL-M/Online-chat \
+            --label org.opencontainers.image.revision="$GITHUB_SHA" \
+            -t "ghcr.io/p4ul-m/poool-chat-socket:sha-$GITHUB_SHA" .
+      - name: Test without production secrets, network or database
+        run: bash ci/test-image.sh "ghcr.io/p4ul-m/poool-chat-socket:sha-$GITHUB_SHA"
+      - name: Export tested image
+        if: github.event_name == 'workflow_dispatch' && inputs.publish
+        run: |
+          python3 ci/image-metadata.py capture "ghcr.io/p4ul-m/poool-chat-socket:sha-$GITHUB_SHA" image-tested.json
+          docker save "ghcr.io/p4ul-m/poool-chat-socket:sha-$GITHUB_SHA" | gzip > socket-image.tar.gz
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: github.event_name == 'workflow_dispatch' && inputs.publish
+        with:
+          name: socket-image
+          path: |
+            socket-image.tar.gz
+            image-tested.json
+          retention-days: 2
+  publish:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: socket-image
+      - name: Publish the tested image without rebuilding
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          image="ghcr.io/p4ul-m/poool-chat-socket:sha-$GITHUB_SHA"
+          gzip -dc socket-image.tar.gz | docker load
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          python3 ci/package-visibility.py --allow-absent
+          docker push "$image"
+          digest="$(docker image inspect --format '{{index .RepoDigests 0}}' "$image")"
+          [[ "$digest" == ghcr.io/p4ul-m/poool-chat-socket@sha256:* ]]
+          python3 ci/package-visibility.py
+          docker pull "$digest"
+          python3 ci/image-metadata.py verify "$digest" image-publication.json image-tested.json
+          printf '%s\n' "$digest" | tee image-digest.txt
+          printf 'Image tested and published: `%s`\n' "$digest" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: socket-image-digest
+          path: |
+            image-digest.txt
+            image-publication.json
+          retention-days: 30
