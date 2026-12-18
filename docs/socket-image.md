@@ -11,3 +11,5 @@ Runtime inputs, excluded from the build context:
 - Preserve the existing proxy routing to port 8090. Port mapping and native-service shutdown are a separate operation; no production deployment is performed by this workflow.
 
 The source reads PWSD_MYSQL through both $_SERVER and $_ENV. Preserve the existing dotenv/runtime environment behavior; the CI supplies a dummy value. A successful image build and handshake do not validate historical message storage, credentials, proxy behavior or a migration of the native service.
+
+The package name `watson-poool-chat-socket` is distinct from the existing public package `poool-chat-socket`. The workflow refuses existing public targets; no existing public package is deleted or reclassified.
